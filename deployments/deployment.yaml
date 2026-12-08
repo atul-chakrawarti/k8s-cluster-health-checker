@@ -33,6 +33,10 @@ spec:
             - --metrics-addr=:8080
             - --restart-threshold=5
             - --pending-timeout=5m
+            # Self-healing starts in dry-run mode: it records what it would do
+            # at /actions and in the logs. Set --dry-run=false to let it act.
+            - --self-heal=true
+            - --dry-run=true
           ports:
             - name: metrics
               containerPort: 8080

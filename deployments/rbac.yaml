@@ -4,15 +4,24 @@ metadata:
   name: health-checker
   namespace: k8s-health
 ---
-# Read-only access: the health checker only lists nodes and pods.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
   name: health-checker
 rules:
+  # Monitoring: read-only.
   - apiGroups: [""]
     resources: ["nodes", "pods"]
     verbs: ["get", "list", "watch"]
+  # Self-healing (used only when --self-heal is enabled):
+  #   - delete: clean up evicted pods
+  #   - pods/eviction create: restart crash-looping pods while respecting PodDisruptionBudgets
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["delete"]
+  - apiGroups: [""]
+    resources: ["pods/eviction"]
+    verbs: ["create"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

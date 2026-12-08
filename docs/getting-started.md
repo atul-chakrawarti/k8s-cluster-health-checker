@@ -24,6 +24,7 @@ curl -s localhost:8080/readyz
 | `--metrics-addr` | `:8080` | Address for `/metrics`, `/healthz` and `/readyz`. |
 | `--restart-threshold` | `5` | Flag containers that restarted this many times. `0` disables. |
 | `--pending-timeout` | `5m` | Flag pods pending longer than this. `0` disables. |
+| `--self-heal` | `false` | Enable self-healing (dry-run unless `--dry-run=false`). See [self-healing.md](self-healing.md) for all `--heal-*` flags. |
 
 ## Run the full demo on kind
 ```bash

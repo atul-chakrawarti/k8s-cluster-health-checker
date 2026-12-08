@@ -1,5 +1,5 @@
-// Command healthchecker monitors a Kubernetes cluster and exposes its health
-// as Prometheus metrics.
+// Command healthchecker monitors a Kubernetes cluster, exposes its health as
+// Prometheus metrics and can optionally fix common pod problems.
 package main
 
 import (
@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -19,35 +20,67 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 
 	"github.com/atul-chakrawarti/k8s-cluster-health-checker/internal/healthcheck"
+	"github.com/atul-chakrawarti/k8s-cluster-health-checker/internal/selfheal"
 )
 
-func main() {
+type options struct {
+	kubeconfig  string
+	metricsAddr string
+	interval    time.Duration
+	check       healthcheck.Config
+
+	selfHeal bool
+	heal     selfheal.Config
+}
+
+func parseFlags() options {
+	defaults := selfheal.DefaultConfig()
+
 	var (
-		kubeconfig       = flag.String("kubeconfig", "", "path to a kubeconfig file; empty uses KUBECONFIG, ~/.kube/config or in-cluster config")
-		namespace        = flag.String("namespace", "", "limit pod checks to one namespace; empty checks all namespaces")
-		interval         = flag.Duration("interval", 30*time.Second, "time between health checks")
-		metricsAddr      = flag.String("metrics-addr", ":8080", "address to serve /metrics, /healthz and /readyz on")
-		restartThreshold = flag.Int("restart-threshold", 5, "flag containers that restarted this many times (0 disables)")
-		pendingTimeout   = flag.Duration("pending-timeout", 5*time.Minute, "flag pods pending for longer than this (0 disables)")
+		o                 options
+		restartThreshold  int
+		healRestarts      int
+		excludeNamespaces string
 	)
+
+	flag.StringVar(&o.kubeconfig, "kubeconfig", "", "path to a kubeconfig file; empty uses KUBECONFIG, ~/.kube/config or in-cluster config")
+	flag.StringVar(&o.check.Namespace, "namespace", "", "limit pod checks to one namespace; empty checks all namespaces")
+	flag.DurationVar(&o.interval, "interval", 30*time.Second, "time between health checks")
+	flag.StringVar(&o.metricsAddr, "metrics-addr", ":8080", "address to serve /metrics, /actions, /healthz and /readyz on")
+	flag.IntVar(&restartThreshold, "restart-threshold", 5, "flag containers that restarted this many times (0 disables)")
+	flag.DurationVar(&o.check.PendingTimeout, "pending-timeout", 5*time.Minute, "flag pods pending for longer than this (0 disables)")
+
+	flag.BoolVar(&o.selfHeal, "self-heal", false, "enable self-healing of evicted and crash-looping pods")
+	flag.BoolVar(&o.heal.DryRun, "dry-run", true, "with --self-heal, only record what would be done; set --dry-run=false to act")
+	flag.StringVar(&excludeNamespaces, "heal-exclude-namespaces", strings.Join(defaults.ExcludeNamespaces, ","), "comma-separated namespaces self-healing never touches")
+	flag.IntVar(&o.heal.MaxActionsPerCycle, "heal-max-actions", defaults.MaxActionsPerCycle, "maximum self-healing actions per health check")
+	flag.IntVar(&healRestarts, "heal-max-restarts-per-hour", defaults.MaxRestartsPerHour, "maximum pod evictions per workload per hour")
+	flag.DurationVar(&o.heal.FailedPodTTL, "heal-evicted-ttl", defaults.FailedPodTTL, "keep evicted pods this long before cleaning them up")
+	crashMin := flag.Int("heal-crashloop-min-restarts", int(defaults.CrashLoopMinRestarts), "restarts a crash-looping container needs before its pod is evicted")
 	flag.Parse()
 
+	o.check.RestartThreshold = int32(restartThreshold)
+	o.heal.MaxRestartsPerHour = healRestarts
+	o.heal.CrashLoopMinRestarts = int32(*crashMin)
+	for _, ns := range strings.Split(excludeNamespaces, ",") {
+		if ns = strings.TrimSpace(ns); ns != "" {
+			o.heal.ExcludeNamespaces = append(o.heal.ExcludeNamespaces, ns)
+		}
+	}
+	return o
+}
+
+func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 
-	cfg := healthcheck.Config{
-		Namespace:        *namespace,
-		RestartThreshold: int32(*restartThreshold),
-		PendingTimeout:   *pendingTimeout,
-	}
-
-	if err := run(*kubeconfig, *metricsAddr, *interval, cfg, log); err != nil {
+	if err := run(parseFlags(), log); err != nil {
 		log.Error("fatal error", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run(kubeconfig, metricsAddr string, interval time.Duration, cfg healthcheck.Config, log *slog.Logger) error {
-	client, err := newClient(kubeconfig)
+func run(o options, log *slog.Logger) error {
+	client, err := newClient(o.kubeconfig)
 	if err != nil {
 		return fmt.Errorf("creating kubernetes client: %w", err)
 	}
@@ -56,7 +89,7 @@ func run(kubeconfig, metricsAddr string, interval time.Duration, cfg healthcheck
 	defer stop()
 
 	metrics := healthcheck.NewMetrics()
-	checker := healthcheck.NewChecker(client, cfg, metrics, log)
+	checker := healthcheck.NewChecker(client, o.check, metrics, log)
 
 	mux := http.NewServeMux()
 	mux.Handle("/metrics", promhttp.HandlerFor(metrics.Registry, promhttp.HandlerOpts{}))
@@ -73,17 +106,30 @@ func run(kubeconfig, metricsAddr string, interval time.Duration, cfg healthcheck
 		_, _ = w.Write([]byte("ok"))
 	})
 
+	if o.selfHeal {
+		audit := selfheal.NewAuditLog(200)
+		healer := selfheal.NewHealer(client, o.heal, audit, selfheal.NewMetrics(metrics.Registry), log)
+		checker.OnReport(healer.Heal)
+		mux.Handle("/actions", audit)
+
+		if o.heal.DryRun {
+			log.Info("self-healing enabled in dry-run mode: actions are recorded but not applied")
+		} else {
+			log.Warn("self-healing is LIVE: evicted pods will be deleted and crash-looping pods evicted")
+		}
+	}
+
 	srv := &http.Server{
-		Addr:              metricsAddr,
+		Addr:              o.metricsAddr,
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	go checker.Run(ctx, interval)
+	go checker.Run(ctx, o.interval)
 
 	serverErr := make(chan error, 1)
 	go func() {
-		log.Info("serving metrics", "addr", metricsAddr)
+		log.Info("serving metrics", "addr", o.metricsAddr)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			serverErr <- err
 		}

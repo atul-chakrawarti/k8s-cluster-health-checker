@@ -120,3 +120,35 @@ func TestCheckOnceListError(t *testing.T) {
 		t.Error("checker must not become ready after a failed check")
 	}
 }
+
+func TestRunOnceCallsReportHandlers(t *testing.T) {
+	crashing := basePod("crashing")
+	withWaiting("CrashLoopBackOff", 9)(&crashing)
+	n := node("worker-1", cond(corev1.NodeReady, corev1.ConditionTrue))
+
+	client := fake.NewSimpleClientset(&n, &crashing) //nolint:staticcheck // see above
+	c := NewChecker(client, Config{}, NewMetrics(), discardLogger())
+	c.now = func() time.Time { return testNow }
+
+	var got []Report
+	c.OnReport(func(_ context.Context, r Report) { got = append(got, r) })
+
+	c.runOnce(context.Background())
+
+	if len(got) != 1 || len(got[0].Issues) != 1 {
+		t.Fatalf("handler got %d reports, want 1 with 1 issue: %+v", len(got), got)
+	}
+
+	// A failed check must not reach the handlers.
+	failing := fake.NewSimpleClientset() //nolint:staticcheck // see above
+	failing.PrependReactor("list", "nodes", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("api server unavailable")
+	})
+	c2 := NewChecker(failing, Config{}, NewMetrics(), discardLogger())
+	called := false
+	c2.OnReport(func(context.Context, Report) { called = true })
+	c2.runOnce(context.Background())
+	if called {
+		t.Error("handlers must not be called when the health check fails")
+	}
+}

@@ -7,7 +7,7 @@ Automated health monitoring and self-healing tool for Kubernetes clusters — de
 |---|---|---|
 | 1 | Project setup and cluster access | Done |
 | 2 | Health monitoring module | Done |
-| 3 | Self-healing mechanisms (pod recovery) | Planned |
+| 3 | Self-healing mechanisms (pod recovery) | Done (dry-run by default) |
 | 4 | Node scaling and resource balancing | Planned |
 | 5 | Alerting and notifications | Alert rules and Slack routing drafted |
 | 6 | Dashboard and documentation | Dashboard drafted |
@@ -26,6 +26,9 @@ For a full local demo on kind, see [docs/getting-started.md](docs/getting-starte
 
 Results are exposed as Prometheus metrics and logged as structured JSON. See [docs/health-checks.md](docs/health-checks.md) for the full reference.
 
+## What it fixes
+With `--self-heal`, it deletes evicted pods after a grace period and restarts crash-looping pods (through the eviction API, so PodDisruptionBudgets are respected). It is **dry-run by default**, never touches system namespaces or pods without a controller, limits restarts per workload, and records every action at `/actions`, in logs and in metrics. See [docs/self-healing.md](docs/self-healing.md).
+
 ## Team
 - Atul Chakrawarti — Infrastructure & Cluster Lead
 - Suchi — Health Monitoring & Metrics
@@ -42,7 +45,7 @@ Go · Python · Kubernetes API · Prometheus · Grafana · Alertmanager · Slack
 │   └── healthchecker/    # Entry point
 ├── internal/
 │   ├── healthcheck/      # Cluster, node and pod health monitoring
-│   ├── selfheal/         # Auto-remediation logic (planned)
+│   ├── selfheal/         # Auto-remediation with guardrails and audit log
 │   └── scaling/          # Node scaling and resource balancing (planned)
 ├── configs/
 │   ├── prometheus/       # Scrape config and alert rules
@@ -57,6 +60,7 @@ Go · Python · Kubernetes API · Prometheus · Grafana · Alertmanager · Slack
 - [Getting started](docs/getting-started.md)
 - [Architecture](docs/architecture.md)
 - [Health checks and metrics reference](docs/health-checks.md)
+- [Self-healing](docs/self-healing.md)
 
 ## Contributing
 See [CONTRIBUTING.md](CONTRIBUTING.md).

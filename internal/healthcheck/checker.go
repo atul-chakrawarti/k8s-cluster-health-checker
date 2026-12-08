@@ -29,6 +29,8 @@ type Checker struct {
 	log     *slog.Logger
 	now     func() time.Time
 	ready   atomic.Bool
+
+	handlers []func(context.Context, Report)
 }
 
 // NewChecker creates a Checker. metrics may be nil.
@@ -40,6 +42,12 @@ func NewChecker(client kubernetes.Interface, cfg Config, metrics *Metrics, log *
 		log:     log,
 		now:     time.Now,
 	}
+}
+
+// OnReport registers a function that Run calls after every successful health
+// check. Register handlers before calling Run.
+func (c *Checker) OnReport(fn func(context.Context, Report)) {
+	c.handlers = append(c.handlers, fn)
 }
 
 // Ready reports whether at least one health check has completed.
@@ -120,5 +128,9 @@ func (c *Checker) runOnce(ctx context.Context) {
 			"name", is.Name,
 			"message", is.Message,
 		)
+	}
+
+	for _, handle := range c.handlers {
+		handle(ctx, report)
 	}
 }
