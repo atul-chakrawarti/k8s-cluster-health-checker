@@ -17,7 +17,18 @@ venv/
 .vscode/
 .idea/
 
+# Build output
+bin/
+dist/
+
+# OS
+.DS_Store
+
 # Secrets
 *.pem
+*.key
+*.kubeconfig
+.kube/
+.env.*
 kubeconfig
 secrets.yaml

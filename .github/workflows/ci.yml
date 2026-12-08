@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for Go module
+        id: gomod
+        run: |
+          if [ -f go.mod ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/setup-go@v5
+        if: steps.gomod.outputs.present == 'true'
+        with:
+          go-version-file: go.mod
+
+      - name: Vet
+        if: steps.gomod.outputs.present == 'true'
+        run: go vet ./...
+
+      - name: Test
+        if: steps.gomod.outputs.present == 'true'
+        run: go test -race ./...
+
+      - name: Lint
+        if: steps.gomod.outputs.present == 'true'
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: latest
