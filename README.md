@@ -12,10 +12,21 @@ Automated health monitoring and self-healing tool for Kubernetes clusters — de
 Go · Python · Kubernetes API · Prometheus · Grafana · Alertmanager · Slack API · Docker
 
 ## Project Structure
+```
 .
-{cmd,internal
-{cmd,internal/{healthcheck,selfheal,scaling},configs
-{cmd,internal/{healthcheck,selfheal,scaling},configs/{prometheus,alertmanager,grafana},docs,scripts,deployments}
+├── cmd/                  # Entry points (binaries)
+├── internal/
+│   ├── healthcheck/      # Cluster, node and pod health monitoring
+│   ├── selfheal/         # Auto-remediation logic
+│   └── scaling/          # Node scaling and resource balancing
+├── configs/
+│   ├── prometheus/
+│   ├── alertmanager/
+│   └── grafana/
+├── deployments/          # Kubernetes manifests
+├── scripts/              # Helper scripts
+└── docs/                 # Documentation
+```
 
 ## Sprints
 | Sprint | Focus | Owner |
@@ -28,3 +39,6 @@ Go · Python · Kubernetes API · Prometheus · Grafana · Alertmanager · Slack
 | 6 | Dashboard & Documentation | H Raj |
 
 See `docs/` for full documentation.
+
+## License
+Released under the [MIT License](LICENSE).
