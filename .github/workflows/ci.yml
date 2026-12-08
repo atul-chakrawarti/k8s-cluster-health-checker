@@ -24,6 +24,13 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Resolve dependencies
+        if: steps.gomod.outputs.present == 'true'
+        run: |
+          # Commit go.sum to make builds reproducible; until then, generate it.
+          if [ ! -f go.sum ]; then go mod tidy; fi
+          go mod download
+
       - name: Vet
         if: steps.gomod.outputs.present == 'true'
         run: go vet ./...

@@ -1,0 +1,74 @@
+groups:
+  - name: k8s-health-checker
+    rules:
+      - alert: HealthCheckerDown
+        expr: up{job="k8s-health-checker"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Health checker is down
+          description: Prometheus cannot scrape the health checker, so cluster health is not being monitored.
+
+      - alert: HealthCheckStale
+        expr: time() - k8s_health_last_check_timestamp_seconds > 180
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: Health checks have stopped completing
+          description: No health check has succeeded for over 3 minutes. The Kubernetes API may be unreachable.
+
+      - alert: NodeNotReady
+        expr: sum(k8s_health_issues{kind="NodeNotReady"}) > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: A node is not ready
+          description: "{{ $value }} node(s) have been NotReady for more than 2 minutes."
+
+      - alert: NodeNetworkUnavailable
+        expr: sum(k8s_health_issues{kind="NodeNetworkUnavailable"}) > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: A node has no network
+          description: "{{ $value }} node(s) report NetworkUnavailable."
+
+      - alert: NodeUnderPressure
+        expr: sum(k8s_health_issues{kind=~"Node(Memory|Disk|PID)Pressure"}) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: A node is under resource pressure
+          description: "{{ $value }} node pressure condition(s) have been active for more than 5 minutes."
+
+      - alert: PodsCrashLooping
+        expr: sum(k8s_health_issues{kind="CrashLoopBackOff"}) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Pods are crash looping
+          description: "{{ $value }} container(s) have been in CrashLoopBackOff for more than 5 minutes."
+
+      - alert: PodsFailingToStart
+        expr: sum(k8s_health_issues{kind=~"ImagePullBackOff|PodPendingTooLong"}) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Pods are failing to start
+          description: "{{ $value }} pod(s) cannot pull their image or have been pending too long."
+
+      - alert: PodsEvictedOrFailed
+        expr: sum(k8s_health_issues{kind=~"PodEvicted|PodFailed"}) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Failed or evicted pods are lingering
+          description: "{{ $value }} failed or evicted pod(s) have not been cleaned up for 10 minutes."

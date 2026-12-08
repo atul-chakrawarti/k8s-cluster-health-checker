@@ -2,6 +2,30 @@
 
 Automated health monitoring and self-healing tool for Kubernetes clusters — detects and resolves common issues (failed pods, unresponsive nodes) with minimal manual intervention, backed by real-time alerting and a monitoring dashboard.
 
+## Status
+| Sprint | Focus | Status |
+|---|---|---|
+| 1 | Project setup and cluster access | Done |
+| 2 | Health monitoring module | Done |
+| 3 | Self-healing mechanisms (pod recovery) | Planned |
+| 4 | Node scaling and resource balancing | Planned |
+| 5 | Alerting and notifications | Alert rules and Slack routing drafted |
+| 6 | Dashboard and documentation | Dashboard drafted |
+
+## Quick start
+```bash
+go mod tidy                                   # first time only
+go run ./cmd/healthchecker --kubeconfig ~/.kube/config
+curl -s localhost:8080/metrics | grep k8s_health
+```
+For a full local demo on kind, see [docs/getting-started.md](docs/getting-started.md).
+
+## What it checks
+- **Nodes:** not ready, network unavailable, memory, disk and PID pressure.
+- **Pods:** CrashLoopBackOff, image pull failures, high restart counts, evicted or failed pods, pods stuck pending, running pods that are not ready.
+
+Results are exposed as Prometheus metrics and logged as structured JSON. See [docs/health-checks.md](docs/health-checks.md) for the full reference.
+
 ## Team
 - Atul Chakrawarti — Infrastructure & Cluster Lead
 - Suchi — Health Monitoring & Metrics
@@ -14,31 +38,28 @@ Go · Python · Kubernetes API · Prometheus · Grafana · Alertmanager · Slack
 ## Project Structure
 ```
 .
-├── cmd/                  # Entry points (binaries)
+├── cmd/
+│   └── healthchecker/    # Entry point
 ├── internal/
 │   ├── healthcheck/      # Cluster, node and pod health monitoring
-│   ├── selfheal/         # Auto-remediation logic
-│   └── scaling/          # Node scaling and resource balancing
+│   ├── selfheal/         # Auto-remediation logic (planned)
+│   └── scaling/          # Node scaling and resource balancing (planned)
 ├── configs/
-│   ├── prometheus/
-│   ├── alertmanager/
-│   └── grafana/
-├── deployments/          # Kubernetes manifests
-├── scripts/              # Helper scripts
+│   ├── prometheus/       # Scrape config and alert rules
+│   ├── alertmanager/     # Alert routing to Slack
+│   └── grafana/          # Dashboards
+├── deployments/          # Dockerfile and Kubernetes manifests
+├── scripts/              # Local demo and failure simulation
 └── docs/                 # Documentation
 ```
 
-## Sprints
-| Sprint | Focus | Owner |
-|---|---|---|
-| 1 | Project Setup & Cluster Access | Atul |
-| 2 | Health Monitoring Module | Suchi |
-| 3 | Self-Healing Mechanisms | Abhinav |
-| 4 | Node Scaling & Resource Balancing | Atul & Abhinav |
-| 5 | Alerting & Notifications | H Raj |
-| 6 | Dashboard & Documentation | H Raj |
+## Documentation
+- [Getting started](docs/getting-started.md)
+- [Architecture](docs/architecture.md)
+- [Health checks and metrics reference](docs/health-checks.md)
 
-See `docs/` for full documentation.
+## Contributing
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 Released under the [MIT License](LICENSE).
